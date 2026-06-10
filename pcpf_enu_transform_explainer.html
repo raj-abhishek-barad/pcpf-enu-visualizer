@@ -1,0 +1,265 @@
+
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: transparent; font-family: var(--font-sans); }
+  #root { display: flex; gap: 0; width: 100%; min-height: 560px; border: 0.5px solid var(--color-border-tertiary); border-radius: var(--border-radius-lg); overflow: hidden; }
+  #canvas-wrap { flex: 1 1 60%; position: relative; background: #0a0f1a; min-height: 520px; }
+  #three-canvas { width: 100%; height: 100%; display: block; }
+  #panel { flex: 0 0 300px; padding: 20px; background: var(--color-background-primary); border-left: 0.5px solid var(--color-border-tertiary); overflow-y: auto; display: flex; flex-direction: column; gap: 16px; }
+  h2.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0,0,0,0); }
+  .section-label { font-size: 11px; font-weight: 500; letter-spacing: 0.06em; text-transform: uppercase; color: var(--color-text-tertiary); margin-bottom: 8px; }
+  .ctrl-row { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+  .ctrl-row label { font-size: 13px; color: var(--color-text-secondary); width: 80px; flex-shrink: 0; }
+  .ctrl-row input[type=range] { flex: 1; }
+  .ctrl-row .val { font-size: 13px; font-weight: 500; min-width: 42px; text-align: right; color: var(--color-text-primary); font-family: var(--font-mono); }
+  .coord-box { background: var(--color-background-secondary); border-radius: var(--border-radius-md); padding: 12px; font-family: var(--font-mono); font-size: 12px; }
+  .coord-box .row { display: flex; gap: 8px; margin-bottom: 4px; align-items: center; }
+  .coord-box .row:last-child { margin-bottom: 0; }
+  .axis-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+  .coord-box .lbl { color: var(--color-text-secondary); width: 14px; }
+  .coord-box .num { color: var(--color-text-primary); }
+  .mat-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; font-family: var(--font-mono); font-size: 12px; text-align: center; }
+  .mat-cell { background: var(--color-background-secondary); border-radius: 4px; padding: 5px 2px; color: var(--color-text-primary); transition: background 0.3s; }
+  .mat-cell.e-row { border-left: 2px solid #f90; }
+  .mat-cell.n-row { border-left: 2px solid #f0f; }
+  .mat-cell.u-row { border-left: 2px solid #0ff; }
+  .legend-item { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--color-text-secondary); margin-bottom: 6px; }
+  .legend-swatch { width: 18px; height: 3px; border-radius: 2px; flex-shrink: 0; }
+  .legend-swatch.dot { height: 8px; width: 8px; border-radius: 50%; }
+  .tab-row { display: flex; gap: 4px; }
+  .tab { font-size: 12px; padding: 4px 10px; border-radius: 20px; border: 0.5px solid var(--color-border-secondary); cursor: pointer; color: var(--color-text-secondary); background: transparent; transition: all 0.15s; }
+  .tab.active { background: var(--color-background-info); color: var(--color-text-info); border-color: transparent; }
+  .explainer { font-size: 13px; line-height: 1.6; color: var(--color-text-secondary); }
+  .explainer strong { color: var(--color-text-primary); font-weight: 500; }
+  .explainer .formula { font-family: var(--font-mono); font-size: 12px; background: var(--color-background-secondary); padding: 6px 10px; border-radius: var(--border-radius-md); margin: 6px 0; color: var(--color-text-primary); }
+  .pos-badge { display: inline-flex; gap: 6px; background: var(--color-background-secondary); border-radius: var(--border-radius-md); padding: 6px 10px; font-family: var(--font-mono); font-size: 12px; }
+  .pos-badge span { color: var(--color-text-secondary); }
+  .pos-badge b { color: var(--color-text-primary); font-weight: 500; }
+  #hint { position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%); font-size: 11px; color: rgba(255,255,255,0.35); pointer-events: none; white-space: nowrap; }
+  #pole-label, #eq-label { position: absolute; font-size: 11px; color: rgba(255,255,255,0.4); pointer-events: none; }
+</style>
+
+<h2 class="sr-only">Interactive 3D visualization of PCPF to ENU coordinate frame transformation with sliders for latitude and longitude.</h2>
+
+<div id="root">
+  <div id="canvas-wrap">
+    <canvas id="three-canvas"></canvas>
+    <div id="hint"><i class="ti ti-rotate-clockwise" aria-hidden="true"></i> drag to orbit · scroll to zoom</div>
+  </div>
+  <div id="panel">
+    <div>
+      <div class="section-label">Landing site location</div>
+      <div class="ctrl-row">
+        <label>Latitude φ</label>
+        <input type="range" id="lat" min="-90" max="90" value="30" step="1">
+        <span class="val" id="lat-v">30°</span>
+      </div>
+      <div class="ctrl-row">
+        <label>Longitude λ</label>
+        <input type="range" id="lon" min="-180" max="180" value="45" step="1">
+        <span class="val" id="lon-v">45°</span>
+      </div>
+      <div class="coord-box" style="margin-top:4px">
+        <div style="font-size:11px; color:var(--color-text-tertiary); margin-bottom:6px">PCPF position (r = 1)</div>
+        <div class="row"><div class="axis-dot" style="background:#ff4444"></div><span class="lbl">x</span><span class="num" id="px">0.000</span></div>
+        <div class="row"><div class="axis-dot" style="background:#44bb44"></div><span class="lbl">y</span><span class="num" id="py">0.000</span></div>
+        <div class="row"><div class="axis-dot" style="background:#4488ff"></div><span class="lbl">z</span><span class="num" id="pz">0.000</span></div>
+      </div>
+    </div>
+
+    <div>
+      <div class="tab-row" style="margin-bottom:10px">
+        <button class="tab active" onclick="setTab('matrix',this)">Rotation matrix</button>
+        <button class="tab" onclick="setTab('explain',this)">How it works</button>
+        <button class="tab" onclick="setTab('legend',this)">Legend</button>
+      </div>
+
+      <div id="tab-matrix">
+        <div style="font-size:11px; color:var(--color-text-tertiary); margin-bottom:8px">R<sup>ENU</sup><sub>PCPF</sub> — rows are ENU basis vectors expressed in PCPF</div>
+        <div style="display:flex; gap:6px; align-items:center; margin-bottom:6px; font-size:11px; color:var(--color-text-tertiary)">
+          <span style="width:18px;height:3px;background:#f90;display:inline-block;border-radius:2px"></span> East row
+          <span style="width:18px;height:3px;background:#f0f;display:inline-block;border-radius:2px;margin-left:8px"></span> North row
+          <span style="width:18px;height:3px;background:#0ff;display:inline-block;border-radius:2px;margin-left:8px"></span> Up row
+        </div>
+        <div class="mat-grid">
+          <div class="mat-cell e-row" id="m11"></div><div class="mat-cell e-row" id="m12"></div><div class="mat-cell e-row" id="m13"></div>
+          <div class="mat-cell n-row" id="m21"></div><div class="mat-cell n-row" id="m22"></div><div class="mat-cell n-row" id="m23"></div>
+          <div class="mat-cell u-row" id="m31"></div><div class="mat-cell u-row" id="m32"></div><div class="mat-cell u-row" id="m33"></div>
+        </div>
+        <div style="font-size:11px; color:var(--color-text-tertiary); margin-top:8px; line-height:1.6">
+          Columns are: which PCPF component each ENU direction contains. Since R is orthogonal, R⁻¹ = Rᵀ.
+        </div>
+      </div>
+
+      <div id="tab-explain" style="display:none" class="explainer">
+        <strong>PCPF</strong> (Planet-Centered Planet-Fixed) is a Cartesian frame fixed to the rotating body — X toward the prime meridian, Z toward the north pole.<br><br>
+        <strong>ENU</strong> (East-North-Up) is a local tangent frame at your landing site — intuitive for surface operations.<br><br>
+        The rotation matrix is built from two successive rotations:<br>
+        <div class="formula">R = Ry(90°−φ) · Rz(λ)</div>
+        giving closed-form columns:<br>
+        <div class="formula">East  = [−sinλ,  cosλ,     0   ]
+North = [−sinφcosλ, −sinφsinλ, cosφ]
+Up    = [ cosφcosλ,  cosφsinλ, sinφ]</div>
+        The <strong>Up</strong> vector is the outward surface normal — it changes direction as you move the landing site around the globe.
+      </div>
+
+      <div id="tab-legend" style="display:none">
+        <div style="font-size:11px;color:var(--color-text-tertiary);margin-bottom:8px">Global PCPF (planet centre)</div>
+        <div class="legend-item"><div class="legend-swatch" style="background:#ff4444"></div> X — prime meridian equator</div>
+        <div class="legend-item"><div class="legend-swatch" style="background:#44bb44"></div> Y — 90° east equator</div>
+        <div class="legend-item"><div class="legend-swatch" style="background:#4488ff"></div> Z — north pole</div>
+        <div style="font-size:11px;color:var(--color-text-tertiary);margin:10px 0 8px">Local ENU (landing site)</div>
+        <div class="legend-item"><div class="legend-swatch" style="background:#ffaa00"></div> East — tangent to latitude circle</div>
+        <div class="legend-item"><div class="legend-swatch" style="background:#ff00ff"></div> North — tangent to meridian</div>
+        <div class="legend-item"><div class="legend-swatch" style="background:#00ffff"></div> Up — outward surface normal</div>
+        <div class="legend-item"><div class="legend-swatch dot" style="background:#ffffff"></div> Landing site marker</div>
+        <div style="font-size:11px;color:var(--color-text-tertiary);margin:10px 0 8px">ENU plane visualisation</div>
+        <div class="legend-item"><div class="legend-swatch" style="background:rgba(255,200,100,0.25); border:1px solid rgba(255,200,100,0.5)"></div> Tangent plane at site</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+const R = 4.5;
+THREE.Object3D.DefaultUp.set(0,0,1);
+
+const wrap = document.getElementById('canvas-wrap');
+const canvas = document.getElementById('three-canvas');
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 500);
+camera.position.set(13, 10, 9);
+
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setClearColor(0x000000, 0);
+
+const controls = new THREE.OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.08;
+controls.minDistance = 6;
+controls.maxDistance = 40;
+
+scene.add(new THREE.AmbientLight(0xffffff, 0.5));
+const sun = new THREE.DirectionalLight(0xffffff, 0.9);
+sun.position.set(12, 8, 14);
+scene.add(sun);
+
+const planetMat = new THREE.MeshPhongMaterial({
+  color: 0x112244, transparent: true, opacity: 0.55,
+  wireframe: false
+});
+const wireMat = new THREE.MeshBasicMaterial({
+  color: 0x1a3a6a, wireframe: true, transparent: true, opacity: 0.3
+});
+const sphere = new THREE.Mesh(new THREE.SphereGeometry(R, 48, 24), planetMat);
+const wire = new THREE.Mesh(new THREE.SphereGeometry(R+0.01, 24, 12), wireMat);
+scene.add(sphere); scene.add(wire);
+
+function arrow(color, len=5.5, hw=0.35, hl=0.28) {
+  return new THREE.ArrowHelper(new THREE.Vector3(1,0,0), new THREE.Vector3(0,0,0), len, color, hl, hw);
+}
+
+const o = new THREE.Vector3(0,0,0);
+const ax = arrow(0xff4444, 6.8); scene.add(ax);
+const ay = arrow(0x44bb44, 6.8); ay.setDirection(new THREE.Vector3(0,1,0)); scene.add(ay);
+const az = arrow(0x4488ff, 6.8); az.setDirection(new THREE.Vector3(0,0,1)); scene.add(az);
+
+const localGroup = new THREE.Group();
+scene.add(localGroup);
+
+const aE = arrow(0xffaa00, 2.8, 0.28, 0.22);
+const aN = arrow(0xff00ff, 2.8, 0.28, 0.22);
+const aU = arrow(0x00ffff, 2.8, 0.28, 0.22);
+localGroup.add(aE); localGroup.add(aN); localGroup.add(aU);
+
+const site = new THREE.Mesh(
+  new THREE.SphereGeometry(0.14, 16, 16),
+  new THREE.MeshBasicMaterial({ color: 0xffffff })
+);
+localGroup.add(site);
+
+const planeGeo = new THREE.PlaneGeometry(3.5, 3.5);
+const planeMat = new THREE.MeshBasicMaterial({
+  color: 0xffcc66, transparent: true, opacity: 0.12, side: THREE.DoubleSide
+});
+const planeMesh = new THREE.Mesh(planeGeo, planeMat);
+const planeEdge = new THREE.LineSegments(
+  new THREE.EdgesGeometry(planeGeo),
+  new THREE.LineBasicMaterial({ color: 0xffcc66, transparent: true, opacity: 0.35 })
+);
+localGroup.add(planeMesh); localGroup.add(planeEdge);
+
+function setTab(name, btn) {
+  ['matrix','explain','legend'].forEach(t => {
+    document.getElementById('tab-'+t).style.display = t===name ? '' : 'none';
+  });
+  document.querySelectorAll('.tab').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+}
+window.setTab = setTab;
+
+function fmt(v) { return (v>=0?' ':'')+v.toFixed(3); }
+
+function update() {
+  const lat = parseFloat(document.getElementById('lat').value);
+  const lon = parseFloat(document.getElementById('lon').value);
+  document.getElementById('lat-v').textContent = lat+'°';
+  document.getElementById('lon-v').textContent = lon+'°';
+
+  const phi = lat * Math.PI/180;
+  const lam = lon * Math.PI/180;
+  const cP = Math.cos(phi), sP = Math.sin(phi);
+  const cL = Math.cos(lam), sL = Math.sin(lam);
+
+  const x = R*cP*cL, y = R*cP*sL, z = R*sP;
+  localGroup.position.set(x,y,z);
+
+  const eE = new THREE.Vector3(-sL, cL, 0);
+  const eN = new THREE.Vector3(-sP*cL, -sP*sL, cP);
+  const eU = new THREE.Vector3(cP*cL, cP*sL, sP);
+
+  aE.setDirection(eE); aN.setDirection(eN); aU.setDirection(eU);
+
+  const upN = eU.clone().normalize();
+  planeMesh.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1), upN);
+  planeEdge.quaternion.copy(planeMesh.quaternion);
+
+  document.getElementById('px').textContent = (cP*cL).toFixed(3);
+  document.getElementById('py').textContent = (cP*sL).toFixed(3);
+  document.getElementById('pz').textContent = sP.toFixed(3);
+
+  const cells = [
+    [-sL, cL, 0],
+    [-sP*cL, -sP*sL, cP],
+    [cP*cL, cP*sL, sP]
+  ];
+  const ids = ['m11','m12','m13','m21','m22','m23','m31','m32','m33'];
+  cells.flat().forEach((v,i) => { document.getElementById(ids[i]).textContent = fmt(v); });
+}
+
+document.getElementById('lat').addEventListener('input', update);
+document.getElementById('lon').addEventListener('input', update);
+
+function resize() {
+  const w = wrap.clientWidth, h = wrap.clientHeight;
+  camera.aspect = w/h;
+  camera.updateProjectionMatrix();
+  renderer.setSize(w, h);
+}
+
+const ro = new ResizeObserver(resize);
+ro.observe(wrap);
+resize();
+
+function animate() {
+  requestAnimationFrame(animate);
+  controls.update();
+  renderer.render(scene, camera);
+}
+
+update();
+animate();
+</script>
